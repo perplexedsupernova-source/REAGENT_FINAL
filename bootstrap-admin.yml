@@ -1,0 +1,52 @@
+name: Initialize ReAgent production database and Website Admin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  initialize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Generate and commit initial migrations
+        env:
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DJANGO_DEBUG: 'False'
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DJANGO_ALLOWED_HOSTS: '.vercel.app,localhost'
+        run: |
+          python manage.py makemigrations accounts inventory
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add accounts/migrations inventory/migrations
+          if ! git diff --cached --quiet; then
+            git commit -m "Add initial ReAgent database migrations"
+            git push
+          fi
+      - name: Apply production migrations
+        env:
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DJANGO_DEBUG: 'False'
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DJANGO_ALLOWED_HOSTS: '.vercel.app,localhost'
+        run: python manage.py migrate --noinput
+      - name: Create initial Website Admin
+        env:
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+          DJANGO_DEBUG: 'False'
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DJANGO_ALLOWED_HOSTS: '.vercel.app,localhost'
+          BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.BOOTSTRAP_ADMIN_USERNAME }}
+          BOOTSTRAP_ADMIN_EMAIL: ${{ secrets.BOOTSTRAP_ADMIN_EMAIL }}
+          BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+        run: python manage.py create_platform_admin
